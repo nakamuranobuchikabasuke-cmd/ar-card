@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <meta charset="UTF-8">
+    <title>MIA site - AR Business Card Complete</title>
+    
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+    <style>
+        /* 画面全体の初期化 */
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #000;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        
+        /* カメラ起動前のローディング画面 */
+        #loading-overlay {
+            position: absolute; width: 100%; height: 100%;
+            background: #111; z-index: 200;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: white; font-family: sans-serif;
+            transition: opacity 0.5s ease;
+        }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid rgba(255,255,255,0.1);
+            border-left-color: #007AFF; border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* スキャンを促すガイド枠 */
+        #scan-overlay {
+            position: absolute; width: 100%; height: 100%;
+            z-index: 100; pointer-events: none;
+            display: flex; justify-content: center; align-items: center;
+            opacity: 0; transition: opacity 0.5s ease;
+        }
+        .scan-frame {
+            width: 70vw; height: 42vw;
+            border: 2px dashed rgba(255,255,255,0.7);
+            border-radius: 12px;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.4); /* 枠の外側を暗くして集中させる */
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading-overlay">
+        <div class="spinner"></div>
+        <div>Loading AR Experience...</div>
+    </div>
+
+    <div id="scan-overlay">
+        <div class="scan-frame"></div>
+    </div>
+
+    <a-scene 
+        mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiScanning: no; filterMinCF: 0.001; filterBeta: 0.01;" 
+        color-space="sRGB" 
+        renderer="colorManagement: true, physicallyCorrectLights" 
+        vr-mode-ui="enabled: false" 
+        device-orientation-permission-ui="enabled: false">
+        
+        <a-assets>
+            <img id="webIcon" src="./icon-web.png" crossorigin="anonymous">
+            <img id="lineIcon" src="./icon-line.png" crossorigin="anonymous">
+            <img id="instaIcon" src="./icon-insta.png" crossorigin="anonymous">
+        </a-assets>
+        
+        <a-camera 
+            position="0 0 0" 
+            look-controls="enabled: false" 
+            cursor="fuse: false; rayorigin: mouse;" 
+            raycaster="objects: .clickable">
+        </a-camera>
+
+        <a-entity id="ar-target" mindar-image-target="targetIndex: 0">
+            
+            <a-plane 
+                class="clickable"
+                position="-0.35 -0.45 0.02" 
+                width="0.25" 
+                height="0.25" 
+                material="src: #webIcon; transparent: true; shader: flat; color: #ffffff;"
+                redirect-to-web="url: https://miasite.netlify.app/">
+            </a-plane>
+
+            <a-plane 
+                class="clickable"
+                position="0 -0.45 0.02" 
+                width="0.25" 
+                height="0.25" 
+                material="src: #lineIcon; transparent: true; shader: flat; color: #ffffff;"
+                redirect-to-web="url: https://lin.ee/PhS0XEua">
+            </a-plane>
+
+            <a-plane 
+                class="clickable"
+                position="0.35 -0.45 0.02" 
+                width="0.25" 
+                height="0.25" 
+                material="src: #instaIcon; transparent: true; shader: flat; color: #ffffff;"
+                redirect-to-web="url: https://www.instagram.com/nakamura_miasite?igsh=MnhvaWx3MWd0YTV3&utm_source=qr">
+            </a-plane>
+
+        </a-entity>
+    </a-scene>
+
+    <script>
+        // UIの表示制御（システム準備完了でロード画面を消し、スキャン枠を出す）
+        const sceneEl = document.querySelector('a-scene');
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const scanOverlay = document.getElementById('scan-overlay');
+
+        sceneEl.addEventListener("arReady", (event) => {
+            loadingOverlay.style.opacity = "0";
+            setTimeout(() => loadingOverlay.style.display = "none", 500);
+            scanOverlay.style.opacity = "1";
+        });
+
+        // 名刺を見つけた時・見失った時でガイド枠を消す/出す
+        const targetEl = document.getElementById('ar-target');
+        targetEl.addEventListener("targetFound", event => {
+            scanOverlay.style.opacity = "0"; // 名刺が見つかったら枠を消す
+        });
+        targetEl.addEventListener("targetLost", event => {
+            scanOverlay.style.opacity = "1"; // 名刺を見失ったら枠を出す
+        });
+
+        // タップ時にURLを開く＆ピョコッと弾むアニメーションコンポーネント
+        AFRAME.registerComponent('redirect-to-web', {
+            schema: {
+                url: { type: 'string', default: '' }
+            },
+            init: function () {
+                const el = this.el;
+                const targetUrl = this.data.url;
+
+                // タップ（クリック）時の挙動
+                el.addEventListener('click', function () {
+                    if (targetUrl) {
+                        window.location.href = targetUrl;
+                    }
+                });
+                
+                // ホバー/タップ開始時にアイコンを少し大きくする（インタラクション感）
+                el.addEventListener('mouseenter', function() {
+                    el.setAttribute('animation', {
+                        property: 'scale',
+                        to: '1.15 1.15 1.15',
+                        dur: 150,
+                        easing: 'easeOutBack'
+                    });
+                });
+                
+                // 離れたら元のサイズに戻す
+                el.addEventListener('mouseleave', function() {
+                    el.setAttribute('animation', {
+                        property: 'scale',
+                        to: '1 1 1',
+                        dur: 150,
+                        easing: 'easeOutQuad'
+                    });
+                });
+            }
+        });
+    </script>
+</body>
+</html>
